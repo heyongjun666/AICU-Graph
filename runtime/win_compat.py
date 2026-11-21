@@ -11,6 +11,7 @@ import os
 import shutil
 import signal
 import subprocess
+from pathlib import Path
 
 IS_WINDOWS = os.name == "nt"
 
@@ -65,3 +66,81 @@ def resolve_argv(argv: list) -> list:
     if head == argv[0]:
         return argv
     return [head, *argv[1:]]
+
+
+def link_dir(src, dst) -> None:
+    """把 ``src`` 目录接到 ``dst``，三者按优先级退让。
+
+    1. **符号链接**——POSIX 与开了开发者模式/有特权的 Windows 都走这条，
+       零拷贝、源目录一改就同步。
+    2. **目录 junction**（``mklink /J``）——Windows 上普通用户没有
+       ``SeCreateSymbolicLinkPrivilege``，``os.symlink`` 会直接抛 ``WinError 1314``
+       「客户端没有所需的特权」。junction 效果等价（同样指向源目录、不复制内容），
+       但不需要任何特权，是 Windows 上的正规退路。
+    3. **拷贝一份**——前两条都被拒时兜底。多占点空间，总好过 Worker 起不来。
+
+    ``dst`` 必须不存在（调用方负责先清空目标父目录）。
+    """
+    src = Path(src)
+    dst = Path(dst)
+    try:
+        dst.symlink_to(src, target_is_directory=True)
+        return
+    except (OSError, NotImplementedError):
+        if not IS_WINDOWS:
+            raise
+
+    try:
+        completed = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(dst.resolve()), str(src.resolve())],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+        )
+        if completed.returncode == 0:
+            return
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    shutil.copytree(src, dst, dirs_exist_ok=True)
+
+
+def is_dir_link(path) -> bool:
+    """``path`` 是否指向别处的目录链接 —— 符号链接或 Windows junction。
+
+    Windows 上 junction 的 ``is_symlink()`` 恒为 False（它属于另一类 reparse
+    point），只判 ``is_symlink`` 会把退路误判成「没接上」。
+    """
+    candidate = Path(path)
+    return candidate.is_symlink() or bool(
+        getattr(candidate, "is_junction", lambda: False)()
+    )
+
+
+def unlink_dir_link(path) -> None:
+    """摘掉目录链接**本身**，绝不触碰它指向的内容。"""
+    target = Path(path)
+    try:
+        os.rmdir(target)  # junction / Windows 目录符号链接都走这条
+    except OSError:
+        os.unlink(target)  # POSIX 上的目录软链
+
+
+def rmtree(path) -> None:
+    """删除目录树，但**先把里面的目录链接摘掉**再交给 ``shutil.rmtree``。
+
+    这是个安全垫，不是功能：``link_dir`` 在 Windows 上可能落下 junction，而
+    junction 在 Python 眼里就是个普通目录。Python 3.13 的 ``shutil.rmtree`` 已经
+    不会递归进去，但项目声明支持 3.10+，老版本没有这层保护 —— 一旦递归，被删的是
+    junction 指向的**源目录**（也就是仓库里的 ``skills/``），内容连同一起没。
+    先摘链接，源目录就永远安全。
+    """
+    target = Path(path)
+    if is_dir_link(target):
+        unlink_dir_link(target)
+        return
+    if target.is_dir():
+        for child in list(target.iterdir()):
+            if is_dir_link(child):
+                unlink_dir_link(child)
+    shutil.rmtree(target)

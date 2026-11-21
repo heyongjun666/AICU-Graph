@@ -46,7 +46,7 @@ from runtime.credentials import (
 # 只取这一个常量：传输的名字由 mcp_manager 定义，adapter 这边比较时用同一个名字，
 # 免得两处各写一份 "http" 字面量。
 from runtime.mcp_manager import TRANSPORT_HTTP
-from runtime.win_compat import resolve_argv
+from runtime.win_compat import link_dir, resolve_argv, rmtree
 
 # 这个模块只留 adapter 策略本身：厂商/端点在 cli_providers，输出解析在 cli_results，
 # MCP 配置落盘在 mcp_codecs。下面只导入本文件真正用到的名字 —— 其余调用方直接从
@@ -313,15 +313,19 @@ class CliAdapter:
         if not skills_dir or not skill_names or not self.skills_workspace_dir:
             return []
         target_dir = Path(workspace).joinpath(*self.skills_workspace_dir)
-        # 幂等：清空重建，与 AICU 一直以来的语义一致（重复构造同一个 workspace 不叠加）
+        # 幂等：清空重建，与 AICU 一直以来的语义一致（重复构造同一个 workspace 不叠加）。
+        # 走 win_compat.rmtree 而不是 shutil.rmtree：先摘掉上一次落下的 junction，
+        # 免得老版本 Python 递归删进 skills/ 源目录。
         if target_dir.exists():
-            shutil.rmtree(target_dir)
+            rmtree(target_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
         written = []
         for name in skill_names:
             dst = target_dir / name
-            # 用软链，避免拷贝整份 skill 文件；CLI 会跟随链接读取 SKILL.md
-            dst.symlink_to((Path(skills_dir) / name).resolve())
+            # 用链接，避免拷贝整份 skill 文件；CLI 会跟随链接读取 SKILL.md。
+            # Windows 上普通用户建不了符号链接（WinError 1314），link_dir 会退化为
+            # junction，效果等价且不需要特权。
+            link_dir((Path(skills_dir) / name).resolve(), dst)
             written.append(dst)
         return written
 

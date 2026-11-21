@@ -25,6 +25,19 @@ from aicu import AICU
 SKILL_NAME = "probe-skill"
 
 
+def _is_link(path) -> bool:
+    """链接判定：符号链接 **或** Windows junction。
+
+    Windows 上普通用户没有 ``SeCreateSymbolicLinkPrivilege``，``os.symlink`` 直接抛
+    ``WinError 1314``，此时 ``link_dir`` 退化为 junction —— 效果等价（同样指向源目录、
+    不复制内容），但 junction 的 ``is_symlink()`` 恒为 False。只判一种会把正常接线
+    误判成「没接上」。
+    """
+    return path.is_symlink() or bool(
+        getattr(path, "is_junction", lambda: False)()
+    )
+
+
 # ============================================================================
 # 构造助手
 # ============================================================================
@@ -107,7 +120,7 @@ class TestSkillsLandInTheRightDirectory:
         assert aicu.ccs, "没造出 CC"
         for cc in aicu.ccs:
             link = cc.workspace.joinpath(*expected, SKILL_NAME)
-            assert link.is_symlink(), (
+            assert _is_link(link), (
                 f"{cli_id} 的 skill 没落到 {('/'.join(expected))}/ —— "
                 f"声明了 skills_workspace_dir 却没建，等于静默失效"
             )
@@ -121,7 +134,7 @@ class TestSkillsLandInTheRightDirectory:
             aicu = _make_aicu(
                 tmp_path / cli_id, cli_name=cli_id, skills=[SKILL_NAME], skills_dir=src
             )
-            assert (aicu.ccs[0].workspace / ".claude" / "skills" / SKILL_NAME).is_symlink()
+            assert _is_link(aicu.ccs[0].workspace / ".claude" / "skills" / SKILL_NAME)
 
     def test_codebuddy_does_not_inherit_the_parent_directory(self, tmp_path):
         """codebuddy 复用 ClaudeCodeAdapter，但目录**不一样**。
@@ -135,7 +148,7 @@ class TestSkillsLandInTheRightDirectory:
             tmp_path, cli_name="codebuddy", skills=[SKILL_NAME], skills_dir=src
         )
         workspace = aicu.ccs[0].workspace
-        assert (workspace / ".codebuddy" / "skills" / SKILL_NAME).is_symlink()
+        assert _is_link(workspace / ".codebuddy" / "skills" / SKILL_NAME)
         assert not (workspace / ".claude").exists(), (
             "codebuddy 不该再有 .claude/skills —— 那是它读不到的目录"
         )
@@ -155,7 +168,7 @@ class TestSkillsLandInTheRightDirectory:
         src = _make_skill_source(tmp_path)
         aicu = _make_aicu(tmp_path, cli_name="kimi", skills=[SKILL_NAME], skills_dir=src)
         workspace = aicu.ccs[0].workspace
-        assert (workspace / ".agents" / "skills" / SKILL_NAME).is_symlink()
+        assert _is_link(workspace / ".agents" / "skills" / SKILL_NAME)
         assert not (workspace / ".claude").exists()
 
     def test_multiple_skills(self, tmp_path):
@@ -165,7 +178,7 @@ class TestSkillsLandInTheRightDirectory:
         assert len(aicu.ccs) == 1
         for cc in aicu.ccs:
             for name in names:
-                assert (cc.workspace / ".pi" / "skills" / name).is_symlink()
+                assert _is_link(cc.workspace / ".pi" / "skills" / name)
 
     def test_reinstall_is_idempotent(self, tmp_path):
         """软链目录是清空重建的 —— 重复安装不能叠加、不能抛。"""
@@ -201,7 +214,7 @@ class TestUnwiredCliWarnsButRuns:
         src = _make_skill_source(tmp_path)
         aicu = _make_aicu(tmp_path, cli_name="grok", skills=[SKILL_NAME], skills_dir=src)
         before = set(aicu.ccs[0].workspace.rglob("*"))
-        assert not any(p.is_symlink() for p in before)
+        assert not any(_is_link(p) for p in before)
 
     def test_reason_phrase_comes_from_the_adapter(self, tmp_path, capsys, monkeypatch):
         """成因由 adapter 给，守卫里不写死 —— pi 那种「装个扩展就行」的 CLI 会需要它。"""
@@ -393,7 +406,7 @@ class TestProjectTrustRecords:
         src = _make_skill_source(tmp_path)
         aicu = _make_aicu(tmp_path, cli_name="pi", skills=[SKILL_NAME], skills_dir=src)
         assert aicu.ccs, "信任记录写不进去不该阻止构造"
-        assert (aicu.ccs[0].workspace / ".pi" / "skills" / SKILL_NAME).is_symlink()
+        assert _is_link(aicu.ccs[0].workspace / ".pi" / "skills" / SKILL_NAME)
 
     def test_only_pi_declares_a_trust_hook(self, tmp_path):
         """别的 CLI 调这个钩子必须什么都不做 —— 免得有人「顺手」给每家都写一份。

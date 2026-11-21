@@ -64,6 +64,33 @@ def _http_error(status_code: int, error: Exception) -> HTTPException:
     return HTTPException(status_code=status_code, detail=localized_detail(error))
 
 
+# CLI 把「没有可用凭据」这件事说成 Authentication required，语义上是「去登录」。
+# 但用户明明填了 key（只是没保存，或变量名对不上），照着这句提示去 /login 是白跑。
+# 这里只做**翻译**，不改判定：真正的成功/失败仍由 CLI 决定。
+_AUTH_ERROR_PATTERNS = (
+    "authentication required",
+    "invalid api key",
+    "incorrect api key",
+    "invalid x-api-key",
+    "no auth credentials",
+    "unauthorized",
+)
+
+
+def _explain_auth_error(message: str) -> str:
+    lowered = message.lower()
+    if any(pattern in lowered for pattern in _AUTH_ERROR_PATTERNS):
+        return (
+            f"{message}\n\n"
+            "这通常是凭据没送到 CLI，而不是配置没生效。按顺序检查："
+            "① API Key 输入框是否填了、provider 是否选对（决定 key 存到哪个 vendor 名下）；"
+            "② API 地址与模型是否属于同一家（别把 A 家的 key 配到 B 家的地址）；"
+            "③ 想用 CLI 自身账号时，需把 API 地址和 key 变量名都清空并先跑 codebuddy /login"
+        )
+    return message
+
+
+
 class CreateSessionRequest(BaseModel):
     # task 现为可选：新会话默认生成空白图，不再自动创建/执行根节点。
     # 前端不再填写；保留字段仅为 API 兼容（调用方仍可传入并作为标题回退）。
@@ -94,6 +121,10 @@ class TestConnectionRequest(BaseModel):
     api_base_url: Optional[str] = None
     api_key_env: Optional[str] = None
     provider_id: Optional[str] = None
+    # 仅用于本次测试的临时 sk：不落盘、不写入凭证库，测完即弃。
+    # 目的是让「填配置 → 测试 → 保存」这条交互成立 —— 否则用户必须先保存
+    # key 才能测，而未保存时会撞上 CLI 的登录提示，看起来像配置没生效。
+    api_key: Optional[str] = Field(default=None, max_length=4096)
 
 
 class ApiKeyRequest(BaseModel):
@@ -613,11 +644,33 @@ def create_session_app(
             return {"ok": False, "message": f"CLI '{cli_id}' 未安装", "result": None}
 
         key_env = api_key_env or getattr(adapter, "api_key_env", None)
-        key_missing = bool(key_env) and not os.environ.get(key_env)
+        # 页面上刚填、尚未保存的 key 优先计入「有没有 key」的判断：
+        # 以前漏了这一项，用户填完 key 不点保存直接测试，就会被判成「没 key」，
+        # 于是 CLI 回落到平台登录并报 Authentication required —— 看起来像配置没生效，
+        # 实际只是 key 还没落盘。见 TestConnectionRequest.api_key 的说明。
+        transient_key = (body.api_key or "").strip() or None
+        key_missing = bool(key_env) and not os.environ.get(key_env) and not transient_key
         if key_missing and model:
             vendor = provider_id or vendor_of_model(model)
             if vendor and session_manager.get_api_key(vendor):
                 key_missing = False
+
+        # 远端第三方端点且三处都拿不到 key 时，直接给出可执行的提示。
+        # 不要放行到 CLI —— 那样只会抛一句 Authentication required，把人引向登录。
+        # 本地端点（ollama / vLLM 之类）本来就不需要 key，不受这条约束。
+        is_remote_endpoint = bool(api_base_url) and not any(
+            host in api_base_url for host in ("127.0.0.1", "localhost", "0.0.0.0", "::1")
+        )
+        if key_missing and is_remote_endpoint:
+            return {
+                "ok": False,
+                "message": (
+                    f"缺少 API Key：页面上填的 key 只对本次测试生效，"
+                    f"请确认已填入（环境变量名 {key_env}）；"
+                    f"或改用 CLI 自身账号登录（清空 API 地址与 key 变量名）"
+                ),
+                "result": None,
+            }
 
         with tempfile.TemporaryDirectory(prefix="aicu_conn_test_") as tmp:
             try:
@@ -629,19 +682,22 @@ def create_session_app(
                     api_base_url=api_base_url,
                     api_key_env=api_key_env,
                     provider_id=provider_id,
+                    api_key_override=transient_key,
                 )
                 result = agent.chat("请只回复两个字：OK", max_turns=1, timeout=120)
             except CCExecutionError as error:
-                return {"ok": False, "message": str(error), "result": None}
+                return {"ok": False, "message": _explain_auth_error(str(error)), "result": None}
             except subprocess.TimeoutExpired:
                 return {"ok": False, "message": "连接超时（>120s）", "result": None}
             except RuntimeError as error:
-                return {"ok": False, "message": str(error), "result": None}
+                return {"ok": False, "message": _explain_auth_error(str(error)), "result": None}
             except Exception as error:  # noqa: BLE001
                 return {"ok": False, "message": f"测试失败: {error}", "result": None}
 
         message = "连接成功"
-        if key_missing:
+        if transient_key:
+            message += "（本次使用页面上填写、尚未保存的 API Key；点保存后生效于会话）"
+        elif key_missing:
             message += f"（注意：环境变量 {key_env} 未设置，本次可能走了 CLI 内置认证）"
         # 兜底：CLI 退出码 0 但没吐任何字符时不算成功。否则「未登录 / 输出格式
         # 变了」这类问题会在这里显示成绿色的「连接成功」，直到真跑任务才暴露。

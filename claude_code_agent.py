@@ -110,7 +110,8 @@ class ClaudeCodeAgent:
                  api_base_url: Optional[str] = None,
                  api_key_env: Optional[str] = None,
                  provider_id: Optional[str] = None,
-                 mcp_servers: Optional[list] = None):
+                 mcp_servers: Optional[list] = None,
+                 api_key_override: Optional[str] = None):
         """
         初始化一个 CC 实例
 
@@ -142,6 +143,9 @@ class ClaudeCodeAgent:
         self.api_base_url = api_base_url
         self.api_key_env = api_key_env
         self.provider_id = provider_id
+        # 临时 sk 覆盖：只在「测试连接」这类一次性场景下用，优先级高于凭证库，
+        # 且**从不**写回 runtime_sessions/api_keys.json。真实会话不会传这个值。
+        self.api_key_override = api_key_override or None
         # 权限白名单（CC 族）必须与实际下发的 server 逐字对应，所以名字就在 adapter 里
         # 从同一个列表上取，而不是在这里另算一份传下去 —— 同源才不可能对不上。
         self.mcp_servers = list(mcp_servers or [])
@@ -356,7 +360,8 @@ class ClaudeCodeAgent:
         # models.json 都把它写进自己的 provider 配置作引用，两边必须逐字一致，
         # 否则 CLI 拿不到 key（codex 的 env_key 踩过同一个坑）。
         provider_id = getattr(self, "provider_id", None)
-        sk = resolve_sk_for_provider(provider_id, self.model)
+        # 临时 sk（测试连接传进来的）优先：它代表用户在页面上刚填、还没保存的那份。
+        sk = getattr(self, "api_key_override", None) or resolve_sk_for_provider(provider_id, self.model)
         key_env_name = (
             self.api_key_env
             if provider_id and self.api_key_env

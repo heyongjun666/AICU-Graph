@@ -800,6 +800,8 @@ const WorkbenchSettings: React.FC<WorkbenchSettingsProps> = ({ open, onClose, on
         api_base_url: config.api_base_url,
         api_key_env: config.api_key_env,
         provider_id: selectedProviderId === MANUAL_PROVIDER ? null : selectedProviderId,
+        // 带上输入框里的 key：未保存也要能测，否则测试会撞上「没凭据 → 去登录」。
+        api_key: apiKey || null,
       });
       if (resp.ok) {
         const message = resp.result ? t('settings.connectionSuccessResult', { result: resp.result.slice(0, 200) }) : (resp.message || t('settings.connectionSuccess'));

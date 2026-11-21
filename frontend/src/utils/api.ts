@@ -423,6 +423,9 @@ export function testConnection(payload: {
   api_base_url?: string | null;
   api_key_env?: string | null;
   provider_id?: string | null;
+  // 页面上刚填、尚未保存的 key。后端只用于本次测试，不落盘也不写凭证库，
+  // 这样「填配置 → 测试 → 保存」的顺序才成立。
+  api_key?: string | null;
 }): Promise<{ ok: boolean; message?: string; result?: string | null }> {
   return sessionRequest('config/test-connection', {
     method: 'POST',

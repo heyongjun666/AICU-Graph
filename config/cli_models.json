@@ -247,8 +247,10 @@
         "google/gemini-2.5-flash",
         "deepseek/deepseek-chat-v3.1",
         "nvidia/nemotron-3.5-lightning:free",
-        "cohere/north-mini-code:free",
-        "poolside/laguna-s-2.1:free"
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "baidu/ernie-5.5-flash-preview:free",
+        "inclusionai/ling-3.2-flash:free",
+        "google/gemma-4-31b-it:free"
       ],
       "api_base_url": "https://openrouter.ai/api/v1",
       "api_key_env": "OPENROUTER_API_KEY",

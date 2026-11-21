@@ -34,6 +34,7 @@ import select
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -41,6 +42,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from runtime.mcp_manager import TRANSPORT_HTTP, McpServer
+from runtime.win_compat import resolve_argv
 
 # 预检握手的默认超时（秒）。只覆盖「启动 + 握手」，不覆盖 server 自身的重活；
 # stdio server 通常是本地小进程，超过这个数多半是卡住了而不是慢。
@@ -95,6 +97,9 @@ def _read_message(proc: subprocess.Popen, deadline_seconds: float) -> Any:
     超时返回 None，stdout 关闭返回 ``_EOF``。只认能解析成 dict 的行 ——
     有的 server 启动时会先打 banner。
     """
+    if os.name == "nt":
+        return _read_message_windows(proc, deadline_seconds)
+
     assert proc.stdout is not None
     fd = proc.stdout.fileno()
     remaining = deadline_seconds
@@ -113,6 +118,44 @@ def _read_message(proc: subprocess.Popen, deadline_seconds: float) -> Any:
             return msg
         remaining -= 0.5
     return None
+
+
+def _read_message_windows(proc: subprocess.Popen, deadline_seconds: float) -> Any:
+    """Windows 版：``select`` 只认 socket，管道会抛 WinError 10038。
+
+    于是把阻塞的 ``readline`` 丢进 daemon 线程，用 ``Thread.join(timeout)`` 充当超时；
+    超时后调用方会杀掉子进程，残留的读线程随进程一起收尾。
+    """
+    assert proc.stdout is not None
+    deadline = time.monotonic() + deadline_seconds
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+
+        box: dict = {}
+
+        def _readline() -> None:
+            try:
+                box["line"] = proc.stdout.readline()
+            except (OSError, ValueError):
+                box["line"] = ""
+
+        reader = threading.Thread(target=_readline, daemon=True)
+        reader.start()
+        reader.join(remaining)
+        if reader.is_alive():
+            return None
+
+        line = box.get("line", "")
+        if not line:
+            return _EOF
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(msg, dict):
+            return msg
 
 
 def probe_server(server: McpServer, timeout: float = DEFAULT_PROBE_TIMEOUT) -> list[str]:
@@ -135,7 +178,7 @@ def _probe_stdio_server(server: McpServer, timeout: float = DEFAULT_PROBE_TIMEOU
     env = {**os.environ, **server.env}
     try:
         proc = subprocess.Popen(
-            [server.command, *server.args],
+            resolve_argv([server.command, *server.args]),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

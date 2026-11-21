@@ -15,6 +15,7 @@ from runtime.mcp_client import probe_servers_detailed
 from runtime.mcp_manager import TRANSPORT_STDIO, resolve_servers
 from runtime.repo_paths import REPO_ROOT, resolve_repo_relative
 from runtime.roles_manager import build_available_roles_text
+from runtime.win_compat import kill_process_tree
 
 
 # sentinel for "调用方未传此参数"，与 None（可能是有效值，如 output_file=null）区分
@@ -1090,10 +1091,7 @@ class AICU:
             cc._preserve_conversation.set()
             pid = getattr(cc, '_last_process_pid', None)
             if pid is not None:
-                try:
-                    os.killpg(os.getpgid(pid), signal.SIGKILL)
-                except (ProcessLookupError, PermissionError, OSError):
-                    pass
+                kill_process_tree(pid)
 
     # ========== 主入口 ==========
 

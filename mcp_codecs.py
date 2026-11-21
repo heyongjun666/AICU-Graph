@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from runtime.mcp_manager import TRANSPORT_HTTP, McpConfigError
+from runtime.win_compat import resolve_argv
 
 def _remote_fields(server, url_key: str) -> dict:
     """远程（Streamable HTTP）条目里那不变的两样：地址与请求头。
@@ -230,7 +231,7 @@ def _probe_stdout(argv: list, timeout: int = 15) -> Optional[str]:
     """
     try:
         proc = subprocess.run(
-            argv, capture_output=True, text=True,
+            resolve_argv(argv), capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout,
         )
     except (OSError, subprocess.SubprocessError):

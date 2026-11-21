@@ -10,6 +10,7 @@ from typing import Callable, Optional, List
 from cli_adapters import detect_default, get_adapter, mcp_enabled_clis
 from cli_providers import native_base_url, provider_route, provider_slot_base_url
 from runtime.credentials import resolve_sk_for_provider
+from runtime.win_compat import kill_process_tree, resolve_argv
 
 logger = logging.getLogger(__name__)
 
@@ -424,6 +425,10 @@ class ClaudeCodeAgent:
         # workspace 信任记录（在 ~/.kimi-code/workspace-trust/ 下），少了它 kimi 会把
         # 项目级配置静默丢掉；这类路径在 _drop_transient 里只删文件不删目录。
         # stop=self.workspace：清空目录时不许爬出本次 CC 的 workspace。
+        # Windows：CreateProcess 不走 PATHEXT，裸命令名会 FileNotFoundError，
+        # 这里换成 which 出来的绝对路径（POSIX 上是恒等变换）。
+        cmd = resolve_argv(cmd)
+
         transient = self.adapter.mcp_workspace_files(self.workspace, self.mcp_servers)
         try:
             proc = subprocess.Popen(
@@ -449,11 +454,8 @@ class ClaudeCodeAgent:
             else:
                 stdout, stderr = proc.communicate(input=prompt_input, timeout=timeout)
         except subprocess.TimeoutExpired:
-            # 超时：kill 整个进程组，避免子进程残留
-            try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            except ProcessLookupError:
-                pass  # 进程已退出
+            # 超时：kill 整个进程组（Windows 为整棵进程树），避免子进程残留
+            kill_process_tree(proc.pid)
             proc.wait()
             logger.warning(f"[CC] 超时（>{timeout}s），已 kill 整个进程组")
             # 重置对话上下文，避免续接已损坏的会话

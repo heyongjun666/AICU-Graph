@@ -2558,13 +2558,21 @@ class Runtime(RuntimeGateway, SchedulerDelegate):
         只能 macOS（``open -R``）。别的平台返回 RevealUnsupported → 501，因为
         「服务端没有这个能力」与「你的参数写错了」是两回事。
         """
-        if sys.platform != "darwin":
+        if sys.platform != "darwin" and os.name != "nt":
             raise RevealUnsupported(
                 "Reveal in Finder is only available on macOS"
             )
         target = self.resolve_browse_path(scope, path, node_id)["abs_path"]
         # list 形式，不经 shell —— 没有注入面。也不需要 ``--``：abs_path 出自
         # os.path.realpath，必然以 / 开头，不会被 open 当成选项。
+        if os.name == "nt":
+            # explorer 的 /select 需要反斜杠路径；它无论如何都返回 1，故不校验 rc。
+            subprocess.run(
+                ["explorer", "/select,", os.path.normpath(target)],
+                check=False,
+                timeout=10,
+            )
+            return {"revealed": True, "abs_path": target}
         subprocess.run(["open", "-R", target], check=False, timeout=10)
         return {"revealed": True, "abs_path": target}
 

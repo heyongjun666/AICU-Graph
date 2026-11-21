@@ -46,6 +46,7 @@ from runtime.credentials import (
 # 只取这一个常量：传输的名字由 mcp_manager 定义，adapter 这边比较时用同一个名字，
 # 免得两处各写一份 "http" 字面量。
 from runtime.mcp_manager import TRANSPORT_HTTP
+from runtime.win_compat import resolve_argv
 
 # 这个模块只留 adapter 策略本身：厂商/端点在 cli_providers，输出解析在 cli_results，
 # MCP 配置落盘在 mcp_codecs。下面只导入本文件真正用到的名字 —— 其余调用方直接从
@@ -118,7 +119,7 @@ class CliAdapter:
         argv, must_contain, must_not_contain = self.install_probe
         try:
             result = subprocess.run(
-                [self.command, *argv], capture_output=True, text=True, timeout=5,
+                resolve_argv([self.command, *argv]), capture_output=True, text=True, timeout=5,
             )
             output = f"{result.stdout or ''} {result.stderr or ''}".lower()
         except (OSError, subprocess.TimeoutExpired):

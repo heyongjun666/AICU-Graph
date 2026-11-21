@@ -498,7 +498,22 @@ class ClaudeCodeAgent:
         result_stdout = stdout
         output = self.adapter.parse_result(result_stdout)
         if output is None:
-            return result_stdout.strip()
+            text = result_stdout.strip()
+            if not text:
+                # returncode=0 但 stdout 全空：CLI 把错误只写进了 stderr。
+                # codebuddy 未登录就是这种形态 —— stdout 空、stderr 一行
+                # ``Authentication required. Please use /login ...``、退出码 0。
+                # 这里若直接返回空串，上层会把「空回复」当成正常结果：连接测试
+                # 于是误报成功，而真实会话（stream-json）反而会正确报错，两边打架。
+                stderr_tail = (stderr or "").strip()
+                if stderr_tail:
+                    if not self._preserve_conversation.is_set():
+                        self.conversation_id = None
+                    logger.warning(f"[CC] stdout 为空，stderr: {stderr_tail[-500:]}")
+                    raise RuntimeError(
+                        f"{self.cli_name} 执行失败 (stderr: {stderr_tail[-500:]})"
+                    )
+            return text
 
         # 检测 error_during_execution：CLI 内部出错但进程未崩溃
         subtype = output.get("subtype", "")

@@ -643,6 +643,14 @@ def create_session_app(
         message = "连接成功"
         if key_missing:
             message += f"（注意：环境变量 {key_env} 未设置，本次可能走了 CLI 内置认证）"
+        # 兜底：CLI 退出码 0 但没吐任何字符时不算成功。否则「未登录 / 输出格式
+        # 变了」这类问题会在这里显示成绿色的「连接成功」，直到真跑任务才暴露。
+        if not (result or "").strip():
+            return {
+                "ok": False,
+                "message": "CLI 未返回任何内容（常见原因：CLI 未登录、模型名无效、输出格式异常）",
+                "result": None,
+            }
         return {"ok": True, "message": message, "result": (result or "")[:500]}
 
     @app.get("/v1/config/api-key")

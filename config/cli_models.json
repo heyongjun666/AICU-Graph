@@ -130,7 +130,7 @@
     },
     {
       "id": "google",
-      "display_name": "Google Gemini（免费额度 · 走 OpenCode）",
+      "display_name": "Google Gemini 官方 API（需 AIza 开头的 key）",
       "cli_name": "opencode",
       "cli_names": ["opencode", "pi", "qwen", "kimi", "codebuddy"],
       "model": "gemini-3.8-flash",

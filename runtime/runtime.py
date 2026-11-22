@@ -461,7 +461,11 @@ class Runtime(RuntimeGateway, SchedulerDelegate):
         # 判「绝对/带根」而不是只判 os.path.isabs：Windows 上 "/tmp/foo" 不是
         # isabs（没有盘符），但它是**带根**路径，语义上指当前盘根——放过它等于让
         # 同一个输出在两个平台上含义不同。这里统一拒绝，保持契约跨平台一致。
-        if os.path.isabs(op) or op.startswith(("/", "\\")):
+        # 反斜杠只在 Windows 上算分隔符：POSIX 允许文件名里出现 '\'，不能顺手把
+        # 那边的合法取值也判成非法（那是对 POSIX 的回归）。
+        if os.path.isabs(op) or op.startswith("/") or (
+            os.name == "nt" and op.startswith("\\")
+        ):
             raise ValueError(
                 f"output_path must be a relative path, got: {output_path!r}"
             )

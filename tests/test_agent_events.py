@@ -447,7 +447,8 @@ class TestWorkerContextEventBlocks:
         ctx = ExecutableContext(node=producer, runtime=runtime, config=producer.config)
         text = Worker._build_worker_context(ctx)
         assert "事件发布" in text
-        assert f"{runtime.get_node_workspace(producer.id)}/events" in text
+        expected_events_dir = os.path.join(runtime.get_node_workspace(producer.id), "events")
+        assert expected_events_dir in text
         # 结构化字段指令：示例 JSON 用 objective/intent/scope/action，无 target/type
         assert "objective" in text
         assert "不要指定目标" in text
@@ -568,7 +569,9 @@ class _EventPublishingStub:
         self.events_dir = None
 
     def ask(self, task: str):
-        m = re.search(r"`(/[^`]*?/events)`", task)
+        # 反引号里是**平台原生路径**（Windows 用反斜杠），只认 "/events" 会把
+        # Windows 上的发布目录判成没有，桩就不写文件了。
+        m = re.search(r"`([^`]*?[\\/]events)`", task)
         if m:
             self.events_dir = m.group(1)
         if self.events_dir:

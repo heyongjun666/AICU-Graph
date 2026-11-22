@@ -16,6 +16,7 @@ from runtime.file_transfer import (
     unique_destination,
     validate_upload_name,
 )
+from tests.platform_marks import requires_symlink
 
 
 def _chunks(payload: bytes, size: int = 4):
@@ -89,6 +90,7 @@ class TestUniqueDestination:
         (tmp_path / "a").mkdir()
         assert unique_destination(str(tmp_path), "a") == ("a-1", True)
 
+    @requires_symlink
     def test_skips_dangling_symlinks(self, tmp_path):
         """``exists`` 对悬空软链返回 False，用它就会把软链本身覆盖掉。"""
         os.symlink(str(tmp_path / "gone"), str(tmp_path / "a.txt"))

@@ -28,6 +28,7 @@ from cli_adapters import (
 )
 from claude_code_agent import ClaudeCodeAgent
 from runtime.credentials import CredentialStore, set_credential_store, vendor_of_model
+from tests.platform_marks import posix_only, requires_symlink
 from runtime.mcp_manager import (
     TRANSPORT_HTTP,
     McpConfigError,
@@ -1478,6 +1479,7 @@ class TestKimiWorkspaceTrust:
         assert KimiAdapter.supports_mcp is True
         assert get_adapter("kimi").supports_mcp is True
 
+    @posix_only
     def test_key_matches_a_real_record_from_the_machine(self):
         assert mcp_codecs._kimi_trust_key(self._GOLDEN_ROOT) == self._GOLDEN_KEY
 
@@ -1494,10 +1496,12 @@ class TestKimiWorkspaceTrust:
         assert key.startswith("wd_") and len(key) - len("wd_") - 13 == len(expected_slug)
         assert key[3:-13] == expected_slug
 
+    @posix_only
     def test_a_root_that_slugs_to_nothing_falls_back(self):
         """兜底串那一路：``/`` 的目录名是空的，kimi 用 ``"workspace"`` 顶上。"""
         assert mcp_codecs._kimi_trust_key("/")[3:-13] == "workspace"
 
+    @requires_symlink
     def test_key_follows_the_physical_path_not_the_literal_one(self, tmp_path):
         """key 必须按**物理路径**算 —— 这条是实测出来的，不是推理。
 
@@ -1602,6 +1606,7 @@ class TestProbeStdoutRobustness:
         script.chmod(0o755)
         return str(script)
 
+    @posix_only
     def test_non_utf8_output_does_not_escape(self, tmp_path):
         """CLI 往输出里混了坏字节：既不崩，也不是整段丢掉。"""
         binary = self._binary(tmp_path, 'printf "\\377\\376"; echo " mcp: Manage MCP servers."\n')

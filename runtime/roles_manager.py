@@ -724,7 +724,7 @@ class RolesManager:
             yaml.safe_load(content)
         except yaml.YAMLError as error:
             raise ValueError(f"Invalid role YAML: {error}") from error
-        with open(file_path, "w", encoding="utf-8") as file:
+        with open(file_path, "w", encoding="utf-8", newline="\n") as file:
             file.write(content)
         return self.get_role(role_id, role_type)
 
@@ -803,7 +803,7 @@ class RolesManager:
         except yaml.YAMLError as error:
             raise ValueError(f"Invalid role YAML: {error}") from error
 
-        with open(file_path, "w", encoding="utf-8") as f:
+        with open(file_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(content)
 
         logger.info("Created role file: %s (type=%s)", file_path, role_type)

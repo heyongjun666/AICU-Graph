@@ -1664,7 +1664,7 @@ class Manager(Executable):
 
         # 写入文件
         os.makedirs(workspace, exist_ok=True)
-        with open(filepath, "w", encoding="utf-8") as f:
+        with open(filepath, "w", encoding="utf-8", newline="\n") as f:
             f.write(markdown_text)
 
         logger.info(

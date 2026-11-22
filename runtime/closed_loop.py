@@ -59,7 +59,7 @@ def _write_json_into_workspace(
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, filename)
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         json.dump(report, f, ensure_ascii=False, indent=2, default=str)
     os.replace(tmp, path)  # 原子写，避免半截文件
     return path

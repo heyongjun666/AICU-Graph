@@ -102,7 +102,17 @@ def link_dir(src, dst) -> None:
     except (OSError, subprocess.SubprocessError):
         pass
 
-    shutil.copytree(src, dst, dirs_exist_ok=True)
+    try:
+        shutil.copytree(src, dst, dirs_exist_ok=True)
+    except OSError as error:
+        # 三条路全断是很罕见但会发生的（FAT32/网络盘不支持 junction、目标被占用等）。
+        # 裸 WinError 对用户毫无意义，这里换成"能照着做"的话。
+        raise OSError(
+            f"无法把 {src} 接入 {dst}：符号链接与目录 junction 均失败，"
+            f"拷贝兜底也失败（{error}）。可尝试：① 开启 Windows 开发者模式"
+            f"（设置 → 系统 → 开发者选项）；② 以管理员身份运行；"
+            f"③ 若目标位于 FAT32 或网络盘，junction 不可用，请改用本地 NTFS 目录。"
+        ) from error
 
 
 def is_dir_link(path) -> bool:

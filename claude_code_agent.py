@@ -258,7 +258,7 @@ class ClaudeCodeAgent:
                 if existing != instruction_content:
                     logger.warning(f"[CC] 警告: {claude_md_path} 已存在且内容不同，将被覆盖")
 
-            with open(claude_md_path, 'w', encoding='utf-8') as f:
+            with open(claude_md_path, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(instruction_content)
             logger.info(f"[CC] 已将角色说明写入: {claude_md_path}")
 

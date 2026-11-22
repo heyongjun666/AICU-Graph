@@ -458,7 +458,10 @@ class Runtime(RuntimeGateway, SchedulerDelegate):
         op = output_path.strip()
         if op == "":
             return ""
-        if os.path.isabs(op):
+        # 判「绝对/带根」而不是只判 os.path.isabs：Windows 上 "/tmp/foo" 不是
+        # isabs（没有盘符），但它是**带根**路径，语义上指当前盘根——放过它等于让
+        # 同一个输出在两个平台上含义不同。这里统一拒绝，保持契约跨平台一致。
+        if os.path.isabs(op) or op.startswith(("/", "\\")):
             raise ValueError(
                 f"output_path must be a relative path, got: {output_path!r}"
             )
@@ -1902,7 +1905,12 @@ class Runtime(RuntimeGateway, SchedulerDelegate):
             ):
                 raise ValueError("Artifact path is outside the node workspace")
             if os.path.commonpath([workspace, candidate]) == workspace:
-                updates["artifact_path"] = os.path.relpath(candidate, workspace)
+                # 存成 posix 形式：这个值会写进 graph.json 并经 API 返回给前端，
+                # 用平台原生分隔符会让同一份数据在 Windows 上长成 "output\\a.md"，
+                # 前端按 "/" 拼 URL 就取不到。"/" 在 Windows 上做路径拼接同样有效。
+                updates["artifact_path"] = os.path.relpath(
+                    candidate, workspace
+                ).replace(os.sep, "/")
             else:
                 # 共享根内产物存绝对路径（复用 _get_node_result_root 绝对路径放行分支）
                 updates["artifact_path"] = candidate
@@ -2268,7 +2276,9 @@ class Runtime(RuntimeGateway, SchedulerDelegate):
             stat = entry.stat(follow_symlinks=False)
             entries.append({
                 "name": entry.name,
-                "path": os.path.relpath(entry.path, root),
+                # 同上：API 暴露的相对路径统一用 "/"，Windows 原生分隔符会让前端
+                # 拼出来的下一级 URL 变成反斜杠。
+                "path": os.path.relpath(entry.path, root).replace(os.sep, "/"),
                 "type": "directory" if entry.is_dir(follow_symlinks=False) else "file",
                 "size": stat.st_size,
                 "modified_at": stat.st_mtime,
@@ -2624,8 +2634,19 @@ class Runtime(RuntimeGateway, SchedulerDelegate):
             IsADirectoryError: 路径指向目录（调用方应改用 list_artifact_dir）。
         """
         real_path = self._resolve_artifact_path(node_id, path)
-        with open(real_path, "r", encoding="utf-8", errors="replace") as file:
-            return file.read()
+        try:
+            with open(real_path, "r", encoding="utf-8", errors="replace") as file:
+                return file.read()
+        except PermissionError:
+            # 同一个错误在两个平台上抛的异常类不一样：对目录调用 open() 时，
+            # POSIX 抛 IsADirectoryError(EISDIR)，Windows 抛 PermissionError(EACCES)。
+            # 上层按 IsADirectoryError 分流（转成 list_artifact_dir），这里把
+            # Windows 的那种翻译过来，保证契约跨平台一致。
+            if os.path.isdir(real_path):
+                raise IsADirectoryError(
+                    f"Path is a directory, use list_artifact_dir instead: {path!r}"
+                ) from None
+            raise
 
     def list_artifact_dir(
         self, node_id: str, path: str

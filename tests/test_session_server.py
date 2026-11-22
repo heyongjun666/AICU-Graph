@@ -26,6 +26,7 @@ from runtime.roles_manager import RolesManager
 from runtime.session_manager import SessionManager
 from runtime.session_server import create_session_app
 from runtime.skills_manager import SkillsManager
+from tests.platform_marks import posix_only, requires_symlink
 
 
 def _create_session(client, task="Build a feature", title=None):
@@ -703,6 +704,7 @@ def test_session_settings_filter_secrets_and_switch_new_workspace(
     assert node.config["_workspace_root"] == original_root
 
 
+@requires_symlink
 def test_nested_workspace_browsing_and_path_isolation(
     session_client, session_manager, tmp_path
 ):
@@ -1074,6 +1076,7 @@ def test_restore_does_not_resurrect_an_explicit_project_dir(runtime, tmp_path):
         restored.shutdown()
 
 
+@posix_only
 def test_reveal_is_refused_off_macos_without_shelling_out(
     session_client, session_manager, monkeypatch
 ):
@@ -1086,6 +1089,7 @@ def test_reveal_is_refused_off_macos_without_shelling_out(
     assert calls == []  # 不支持的平台上一次子进程都不该起
 
 
+@posix_only
 def test_reveal_on_macos_calls_open_with_an_argv_list(
     session_client, session_manager, monkeypatch
 ):

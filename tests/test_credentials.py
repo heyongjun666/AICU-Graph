@@ -10,6 +10,7 @@ from runtime.credentials import (
     set_credential_store,
     vendor_of_model,
 )
+from tests.platform_marks import posix_only
 
 
 class TestVendorOfModel:
@@ -69,6 +70,7 @@ class TestCredentialStore:
         reloaded = CredentialStore(path)
         assert reloaded.get("openai") == "sk-openai"
 
+    @posix_only
     def test_file_is_written_with_0600_permissions(self, tmp_path):
         path = tmp_path / "api_keys.json"
         store = CredentialStore(str(path))

@@ -96,7 +96,7 @@ class SkillsManager:
             raise ValueError(f"Skill content exceeds {_MAX_CONTENT} bytes")
         path = self._skill_path(skill_id)
         path.mkdir(parents=True, exist_ok=True)
-        (path / "SKILL.md").write_text(content, encoding="utf-8")
+        (path / "SKILL.md").write_text(content, encoding="utf-8", newline="\n")
         return self.get_skill(skill_id)
 
     def delete_skill(self, skill_id: str) -> None:

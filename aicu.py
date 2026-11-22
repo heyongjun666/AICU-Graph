@@ -533,7 +533,7 @@ class AICU:
             )
         if role_context:
             claude_md = cc.workspace / "CLAUDE.md"
-            claude_md.write_text(role_context, encoding='utf-8')
+            claude_md.write_text(role_context, encoding='utf-8', newline='\n')
         # 写入该 CLI 自己的项目级 skill 目录（仅当配置了 skills）
         if enable_skills:
             self._install_skills_to_cc(cc)
@@ -894,7 +894,7 @@ class AICU:
             shutil.rmtree(path)
         elif path.exists():
             path.unlink()
-        with open(path, 'w', encoding='utf-8') as f:
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(content)
     @property
     def is_modular_output(self) -> bool:
@@ -1110,7 +1110,7 @@ class AICU:
         )
         # 保存 CC 响应到工作区文件，供 _read_cc_file / _finalize_result 读取
         cc_output_path = cc.workspace / "cc_output.md"
-        cc_output_path.write_text(response, encoding='utf-8')
+        cc_output_path.write_text(response, encoding='utf-8', newline='\n')
         if self.is_modular_output:
             files = self._list_code_files(0)
             print(f"  产出: {len(files)} 个文件")
@@ -1250,5 +1250,5 @@ class AICU:
             if main_listed and rel == main_doc:
                 continue
             lines.append(f"- {rel}")
-        idx_path.write_text("\n".join(lines) + "\n", encoding='utf-8')
+        idx_path.write_text("\n".join(lines) + "\n", encoding='utf-8', newline='\n')
         print(f"[AICU] 自动生成索引: {idx_path}")

@@ -280,7 +280,7 @@ def test_read_cc_file_skips_binary_files_of_any_suffix(tmp_path):
     """非代码领域的产出（docx/xlsx 等）与已知二进制后缀都不拼进文本；无扩展名但含 NUL 的同理。"""
     _, partition = _make_shared_layout(tmp_path)
     aicu, _, _ = _make_aicu(tmp_path, shared_target=partition, modular=False)
-    Path(partition, "report.md").write_text("# 季度报告\n", encoding="utf-8")
+    Path(partition, "report.md").write_text("# 季度报告\n", encoding="utf-8", newline="\n")
     Path(partition, "report.docx").write_bytes(b"PK\x03\x04\x14\x00\x06\x00garbage")
     Path(partition, "sheet.xlsx").write_bytes(b"PK\x03\x04\x00\x00\x00")
     Path(partition, "chart.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")

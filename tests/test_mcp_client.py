@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from tests.platform_marks import posix_only
+
 from pathlib import Path
 
 from runtime.mcp_client import (
@@ -157,6 +159,7 @@ class TestProbe:
         assert report.tools == {"empty": []}
         assert report.failures == {}
 
+    @posix_only
     def test_probe_kills_the_child(self):
         """预检只握手不干活，连完必须收掉子进程，否则每次建节点都漏一个。"""
         import time

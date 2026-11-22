@@ -389,7 +389,7 @@ class TestSubmitRootManager:
         # 遗留 num_ccs 被静默剥除（不报错、不入 node.config）
         assert "num_ccs" not in node.config
         assert node.config["_workspace_root"]
-        assert node.config["_workspace_relpath"].startswith("nodes/")
+        assert node.config["_workspace_relpath"].startswith(os.path.join("nodes", ""))
 
     def test_root_manager_in_graph(self, runtime):
         """Root manager node should be in the graph."""

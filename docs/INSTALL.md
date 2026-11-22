@@ -4,7 +4,7 @@
 
 ## 1. 环境要求
 
-- macOS 或 Linux（不支持 Windows）
+- macOS、Linux，或 Windows 10 1703 及以上（Windows 的差异与限制见第 9 节）
 - Python 3.10 或更高版本
 - Node.js 18 或更高版本
 - Git
@@ -289,3 +289,78 @@ macOS 和部分 Linux 发行版只提供 `python3`。使用 `python3` 与 `pytho
 python3 -m venv .venv
 source .venv/bin/activate
 ```
+
+## 9. Windows 说明
+
+Windows 10 1703 及以上可以运行，但和 macOS / Linux 有几处行为差异。绝大多数差异已经收敛在 `runtime/win_compat.py` 里，用户通常不需要手工干预；了解原因有助于排查。
+
+### 一键启动
+
+依赖装好后，双击仓库根目录的 `start.bat` 即可（会校验虚拟环境与前端产物，然后打开浏览器）。等价于手动执行：
+
+```bat
+.venv\Scripts\python.exe main.py
+```
+
+### skill 目录用 junction 而非符号链接
+
+AICU 会把这个仓库的 `skills/` 以**链接**方式挂到每个 CLI 自己的项目级目录（如 `.codebuddy/skills/`）。macOS / Linux 用符号链接；Windows 上普通账户没有 `SeCreateSymbolicLinkPrivilege` 权限，`os.symlink` 会直接报：
+
+```
+[WinError 1314] 客户端没有所需的特权。
+```
+
+此时会自动退化为**目录 junction**（`mklink /J`）——效果等价（同样指向源目录、不复制内容、CLI 读取方式一致），但不需要任何特权。两者都不可用时才会拷贝一份兜底。
+
+如果三条路全部失败（例如目录在 FAT32 或网络盘上，junction 不支持），报错会明确列出可行的处理方式。最常见的原因就是这一条：**请把仓库放在本地 NTFS 分区**。
+
+### 终端面板
+
+Windows 没有 `pty` / `fcntl` / `termios`，终端面板改走 ConPTY（依赖 `pywinpty`，已在 `requirements.txt` 中）启动默认 shell。可用环境变量 `AICU_TERM_SHELL` 指定其它 shell 程序。未安装 `pywinpty` 时终端面板会降级为一条提示，其余功能不受影响。
+
+### 换行与编码
+
+所有由程序生成的文件（交付物、`CLAUDE.md`、索引、角色配置、`SKILL.md`）统一以 **LF + UTF-8** 写入，不随平台变化。这样同一份产物在三个平台上的字节完全一致，内容比对、哈希、按字节计的大小都不会因为平台不同而"看起来不一样"。
+
+### 常见问题
+
+**`WinError 1314 客户端没有所需的特权`**
+
+按上文会自动退化为 junction，正常不会看到。若确实看到了，依次尝试：
+
+1. 开启开发者模式：设置 → 系统 → 开发者选项 → 开发人员模式
+2. 以管理员身份运行终端
+3. 确认仓库不在 FAT32 磁盘或网络驱动器上
+
+**`WinError 2 系统找不到指定的文件`（启动 CLI 时）**
+
+Windows 的 `CreateProcess` 不认 `PATHEXT`，npm 全局安装的 CLI 实际落地是 `.cmd` 包装脚本。框架已用 `shutil.which` 解析成绝对路径后再启动；若仍报错，先在 cmd 里执行一次 `where codebuddy` 确认命令确实在 `PATH` 中，并重开终端让 `PATH` 生效。
+
+**中文或 emoji 文件名的产出**
+
+Windows 的路径长度上限比 POSIX 更紧。默认 `MAX_PATH` 是 **260 字符**，而 AICU 的工作区层级较深（`sessions/<id>/workspace/nodes/<id>/children/<id>/cc_0/…`），仓库本身只要放得深一点就可能触顶。触顶时的报错很有迷惑性：
+
+```
+FileNotFoundError: [Errno 2] No such file or directory: '...\out\.aicu-upload-1234-abcd.part'
+```
+
+目录明明存在却报"找不到"，原因是整条路径超长。两种处理方式：
+
+1. **把仓库放在浅目录**（如 `C:\AICU-Graph`）——最简单
+2. **开启长路径支持**（Windows 10 1607+，需管理员，改完重启）：
+
+   ```bat
+   reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /v LongPathsEnabled /t REG_DWORD /d 1 /f
+   ```
+
+   开完 Python 会自动走长路径 API，260 的限制就解除了。
+
+跑测试时同理：临时目录默认落在 `%TEMP%` 下，路径很深。建议显式指定一个短的 `--basetemp`，否则会因为超长出现"文件不存在"的假失败：
+
+```bat
+python -m pytest --basetemp=C:\ap\b
+```
+
+**测试用例出现 skip**
+
+部分用例验证的是 POSIX 语义（文件权限位 `0600`、符号链接、macOS 真机样本、进程计数命令），在 Windows 上会显示 `skipped` 并附带原因。这是预期行为，不代表功能缺失。

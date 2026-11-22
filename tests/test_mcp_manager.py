@@ -3,6 +3,7 @@
 全部离线，不启进程 —— 「真去连一个 server」那部分在 tests/test_mcp_client.py。
 """
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -42,8 +43,8 @@ class TestRegistry:
     def test_relative_args_resolved_against_repo_root(self):
         """角色 yaml 里写相对路径、clone 下来即可用，不要求用户改成绝对路径。"""
         server = load_registry()["echo-probe"]
-        assert server.args[0].startswith("/")
-        assert server.args[0].endswith("tools/mcp_echo_server.py")
+        assert os.path.isabs(server.args[0])
+        assert server.args[0].endswith(os.path.join("tools", "mcp_echo_server.py"))
 
     def test_bare_command_left_to_path(self):
         """不含路径分隔符的值原样保留，交由 PATH 查找。"""

@@ -24,6 +24,7 @@ from runtime.models import ExecutionPlan, Step
 from runtime.runtime import Runtime
 from runtime.shared_io import mime_type_for, previewable_path
 from runtime.workspace_resolver import resolve_shared_workspace
+from tests.platform_marks import requires_symlink
 
 
 # ============================================================================
@@ -184,7 +185,8 @@ def test_read_file_text_preview(tmp_path):
     rt = _mk_runtime(tmp_path)
     shared = _shared(rt)
     os.makedirs(os.path.join(shared, "backend"))
-    with open(os.path.join(shared, "backend", "api.py"), "w") as f:
+    with open(os.path.join(shared, "backend", "api.py"), "w",
+              encoding="utf-8", newline="\n") as f:
         f.write("def main(): pass\n")
     result = rt.read_session_shared_file("backend/api.py")
     assert result["path"] == "backend/api.py"
@@ -258,6 +260,7 @@ def test_out_of_bounds_raises(tmp_path):
 # symlink 安全
 # ============================================================================
 
+@requires_symlink
 def test_symlink_top_level_skipped(tmp_path):
     rt = _mk_runtime(tmp_path)
     shared = _shared(rt)
@@ -268,6 +271,7 @@ def test_symlink_top_level_skipped(tmp_path):
     assert "link_out" not in names, "顶层 symlink 条目不得展示"
 
 
+@requires_symlink
 def test_symlink_midpath_escape_rejected(tmp_path):
     """symlink 中间路径 → 外部文件：_resolve_workspace_path realpath containment 必须拒绝。"""
     rt = _mk_runtime(tmp_path)

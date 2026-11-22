@@ -122,7 +122,7 @@ def test_write_closed_loop_report_atomic(tmp_path):
     report = build_closed_loop_report(mgr, [_make_child("c1")])
     path = write_closed_loop_report(report, str(tmp_path))
     assert os.path.exists(path)
-    assert path.endswith("output/closed_loop.json")
+    assert path.endswith(os.path.join("output", "closed_loop.json"))
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     assert data["type"] == "closed_loop"
@@ -272,7 +272,7 @@ def test_write_deliverable_manifest_atomic(tmp_path):
     manifest = build_deliverable_manifest(mgr, [c1])
     path = write_deliverable_manifest(manifest, str(tmp_path))
     assert os.path.exists(path)
-    assert path.endswith("output/deliverable_manifest.json")
+    assert path.endswith(os.path.join("output", "deliverable_manifest.json"))
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     assert data["type"] == "deliverable_manifest"

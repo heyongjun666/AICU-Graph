@@ -27,6 +27,14 @@
         "tools/mcp_echo_server.py"
       ],
       "required": true
+    },
+    "floo": {
+      "description": "Floo - build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Optional: replace the Authorization placeholder with Bearer <your Floo API key> before use; see https://getfloo.com/docs/guides/mcp",
+      "url": "https://api.getfloo.com/mcp",
+      "headers": {
+        "Authorization": "Bearer <your-floo-api-key>"
+      },
+      "required": false
     }
   }
 }

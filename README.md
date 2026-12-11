@@ -123,6 +123,10 @@ The docs below are currently written in Chinese.
 - [Installation, configuration and troubleshooting](docs/INSTALL.md)
 - [Architecture, core concepts and test suites](docs/ARCHITECTURE.md)
 
+### Optional MCP servers
+
+MCP servers are registered by name in `config/mcp_servers.json`; a role opts in by listing the name, for example `mcp: [floo]`. The registry includes an optional `floo` entry for [Floo](https://getfloo.com/docs/guides/mcp), which lets agents build and run production web apps (hosting, Postgres, auth, scheduled jobs and storage) through its remote MCP server at `https://api.getfloo.com/mcp`. It is disabled by default for every role and marked `required: false`, so nothing changes until a role references it. Before use, replace the placeholder in its `Authorization` header with `Bearer <your Floo API key>`; headers in this file are plaintext (see the warning at the top of `config/mcp_servers.json`), so do not commit a real key.
+
 ## Security Notice
 
 API keys and session runtime data are local runtime state and must not be committed to Git. Do not upload:
